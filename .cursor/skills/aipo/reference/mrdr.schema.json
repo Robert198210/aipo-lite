@@ -1,0 +1,222 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "AIPO Model Routing Decision Record 1.0",
+  "description": "One JSON object per line. 'decision' is written before execution and never edited; 'outcome' is appended afterwards.",
+  "type": "object",
+  "oneOf": [{ "$ref": "#/$defs/decision" }, { "$ref": "#/$defs/outcome" }],
+  "$defs": {
+    "level": { "enum": ["low", "medium", "high"] },
+    "nstr": { "type": ["string", "null"] },
+    "cause": {
+      "enum": ["specification", "missing_context", "implementation_defect", "tool_failure",
+               "evaluation_defect", "model_capability", "unknown"]
+    },
+    "measure": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["value", "basis"],
+      "properties": {
+        "value": { "type": ["number", "null"], "minimum": 0 },
+        "basis": { "enum": ["actual", "estimated", "unknown"] },
+        "source": { "type": "string", "minLength": 1 }
+      },
+      "if": { "properties": { "basis": { "const": "unknown" } } },
+      "then": { "properties": { "value": { "type": "null" } } },
+      "else": { "required": ["source"], "properties": { "value": { "type": "number" } } }
+    },
+    "decision": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["record_type", "schema_version", "decision_id", "created_at", "detail",
+                   "policy_version", "task", "assessment", "selection", "rationale"],
+      "properties": {
+        "record_type": { "const": "decision" },
+        "schema_version": { "const": "1.0" },
+        "decision_id": { "type": "string", "minLength": 1 },
+        "created_at": { "type": "string", "format": "date-time" },
+        "detail": { "enum": ["compact", "full"] },
+        "policy_version": { "type": "string" },
+        "previous_decision_id": { "$ref": "#/$defs/nstr" },
+        "diagnosed_cause": { "$ref": "#/$defs/cause" },
+        "task": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["task_id", "project_id", "category", "summary"],
+          "properties": {
+            "task_id": { "type": "string", "minLength": 1 },
+            "project_id": { "type": "string", "minLength": 1 },
+            "change": { "type": "string" },
+            "category": { "type": "string", "minLength": 1 },
+            "summary": { "type": "string", "maxLength": 200 }
+          }
+        },
+        "assessment": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["complexity", "uncertainty", "risk"],
+          "properties": {
+            "complexity": { "$ref": "#/$defs/level" },
+            "uncertainty": { "$ref": "#/$defs/level" },
+            "risk": { "$ref": "#/$defs/level" },
+            "failure_detectability": { "$ref": "#/$defs/level" },
+            "required_capabilities": { "type": "array", "items": { "type": "string" } }
+          }
+        },
+        "selection": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["executor", "model_id"],
+          "properties": {
+            "executor": { "enum": ["deterministic", "llm", "human"] },
+            "tool": { "$ref": "#/$defs/nstr" },
+            "tier": { "$ref": "#/$defs/nstr" },
+            "model_id": { "$ref": "#/$defs/nstr" },
+            "model_version": { "$ref": "#/$defs/nstr" },
+            "reasoning_effort": { "$ref": "#/$defs/nstr" }
+          },
+          "if": { "properties": { "executor": { "const": "llm" } } },
+          "then": { "properties": { "model_id": { "type": "string", "minLength": 1 } } },
+          "else": { "properties": { "model_id": { "type": "null" } } }
+        },
+        "alternatives": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["option", "rejected_because"],
+            "properties": { "option": { "type": "string" }, "rejected_because": { "type": "string" } }
+          }
+        },
+        "rationale": { "type": "string", "minLength": 1, "maxLength": 600 },
+        "budget": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "max_cost": { "type": ["number", "null"] },
+            "currency": { "$ref": "#/$defs/nstr" },
+            "max_total_tokens": { "type": ["integer", "null"] },
+            "max_wall_s": { "type": ["number", "null"] },
+            "max_attempts": { "type": ["integer", "null"] }
+          }
+        },
+        "escalation_conditions": { "type": "array", "items": { "type": "string" } }
+      },
+      "allOf": [
+        {
+          "if": {
+            "anyOf": [
+              { "required": ["assessment"], "properties": { "assessment": { "required": ["risk"], "properties": { "risk": { "const": "high" } } } } },
+              { "required": ["assessment"], "properties": { "assessment": { "required": ["complexity"], "properties": { "complexity": { "const": "high" } } } } },
+              { "required": ["previous_decision_id"], "properties": { "previous_decision_id": { "type": "string" } } }
+            ]
+          },
+          "then": { "properties": { "detail": { "const": "full" } } }
+        },
+        {
+          "if": { "properties": { "detail": { "const": "full" } } },
+          "then": {
+            "required": ["alternatives", "budget", "escalation_conditions"],
+            "properties": {
+              "alternatives": { "minItems": 1 },
+              "assessment": { "required": ["failure_detectability", "required_capabilities"] }
+            }
+          }
+        },
+        {
+          "if": { "required": ["previous_decision_id"], "properties": { "previous_decision_id": { "type": "string" } } },
+          "then": { "required": ["diagnosed_cause"] }
+        }
+      ]
+    },
+    "usage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["usage_id", "scope", "input_tokens", "output_tokens", "cost"],
+      "properties": {
+        "usage_id": { "type": "string", "minLength": 1 },
+        "scope": { "enum": ["self", "inclusive"] },
+        "agent_role": { "type": "string" },
+        "provider": { "$ref": "#/$defs/nstr" },
+        "model_id": { "$ref": "#/$defs/nstr" },
+        "input_tokens": { "$ref": "#/$defs/measure" },
+        "output_tokens": { "$ref": "#/$defs/measure" },
+        "cached_input_tokens": { "$ref": "#/$defs/measure" },
+        "cache_creation_tokens": { "$ref": "#/$defs/measure" },
+        "reasoning_tokens": { "$ref": "#/$defs/measure" },
+        "cached_in_input": { "enum": ["yes", "no", "unknown"] },
+        "reasoning_in_output": { "enum": ["yes", "no", "unknown"] },
+        "cost": { "$ref": "#/$defs/measure" },
+        "currency": { "$ref": "#/$defs/nstr" }
+      }
+    },
+    "outcome": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["record_type", "schema_version", "outcome_id", "decision_id", "decision_sha256",
+                   "recorded_at", "status", "actual_model", "usage", "effort", "verification", "rework"],
+      "properties": {
+        "record_type": { "const": "outcome" },
+        "schema_version": { "const": "1.0" },
+        "outcome_id": { "type": "string", "minLength": 1 },
+        "decision_id": { "type": "string", "minLength": 1 },
+        "decision_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "recorded_at": { "type": "string", "format": "date-time" },
+        "supersedes": { "$ref": "#/$defs/nstr" },
+        "status": { "enum": ["completed", "failed", "escalated", "abandoned"] },
+        "actual_model": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["model_id", "basis"],
+          "properties": {
+            "model_id": { "$ref": "#/$defs/nstr" },
+            "model_version": { "$ref": "#/$defs/nstr" },
+            "reasoning_effort": { "$ref": "#/$defs/nstr" },
+            "basis": { "enum": ["actual", "unknown"] },
+            "source": { "type": "string" }
+          }
+        },
+        "usage": { "type": "array", "items": { "$ref": "#/$defs/usage" } },
+        "effort": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "wall_s": { "$ref": "#/$defs/measure" },
+            "invocations": { "$ref": "#/$defs/measure" },
+            "retries": { "$ref": "#/$defs/measure" },
+            "tool_calls": { "$ref": "#/$defs/measure" },
+            "subagents": { "$ref": "#/$defs/measure" }
+          }
+        },
+        "verification": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["result", "method", "independent", "evidence"],
+          "properties": {
+            "result": { "enum": ["PASS", "FAIL", "BLOCKED", "UNKNOWN"] },
+            "method": { "enum": ["deterministic_test", "independent_review", "direct_observation", "self_report", "none"] },
+            "independent": { "type": "boolean" },
+            "first_attempt": { "type": ["boolean", "null"] },
+            "evidence": { "type": "array", "items": { "type": "string" } }
+          },
+          "if": { "properties": { "result": { "const": "PASS" } } },
+          "then": { "properties": { "evidence": { "minItems": 1 } } }
+        },
+        "rework": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["cycles"],
+          "properties": { "cycles": { "type": "integer", "minimum": 0 }, "note": { "type": "string" } }
+        },
+        "failure_cause": { "$ref": "#/$defs/cause" },
+        "lessons": { "type": "array", "items": { "type": "string" } }
+      },
+      "if": {
+        "anyOf": [
+          { "required": ["status"], "properties": { "status": { "enum": ["failed", "escalated"] } } },
+          { "required": ["verification"], "properties": { "verification": { "required": ["result"], "properties": { "result": { "const": "FAIL" } } } } }
+        ]
+      },
+      "then": { "required": ["failure_cause"] }
+    }
+  }
+}

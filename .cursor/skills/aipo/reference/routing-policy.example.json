@@ -1,0 +1,16 @@
+{
+  "policy_version": "1.0-example",
+  "tiers": {
+    "light": { "candidates": [] },
+    "balanced": { "candidates": [] },
+    "advanced": { "candidates": [] }
+  },
+  "task_categories": [
+    "specification", "architecture", "implementation", "debugging", "test_design",
+    "verification", "review", "documentation", "extraction_classification", "research", "operations", "other"
+  ],
+  "full_record_when": { "risk": ["high"], "complexity": ["high"], "escalation": true },
+  "evidence_levels": { "indicative_min_samples": 5, "usable_min_samples": 20 },
+  "registry_query_max_rows": 5,
+  "default_max_attempts": 2
+}

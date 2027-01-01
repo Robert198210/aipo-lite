@@ -1,0 +1,9 @@
+__pycache__/
+*.py[cod]
+.venv/
+.aipo/
+.env
+.env.*
+*.sqlite
+*.sqlite3
+*.db
